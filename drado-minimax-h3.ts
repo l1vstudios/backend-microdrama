@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export type MinimaxH3Config = { url: string; username: string; password: string; caCert: string; curlBinary?: string };
+export const MINIMAX_H3_MODEL = 'FastVideo/FastH3-Omni-FP8';
 export type H3Reference = { id: string; path: string };
 export type H3JobState = { id: string; status: 'queued' | 'in_progress' | 'completed'; progress: number };
 type VideoResponse = { id?: unknown; status?: unknown; progress?: unknown; file_name?: unknown; error?: { message?: string } | string };
@@ -154,7 +155,7 @@ export async function waitMinimaxH3Video(
 }
 
 function referenceForms(references: H3Reference[]): string[] {
-  if (references.length < 1 || references.length > 9) throw new Error('MiniMax H3 memerlukan clean first frame dan maksimal 8 master karakter.');
+  if (references.length < 1 || references.length > 9) throw new Error('MiniMax H3 memerlukan 1 sampai 9 gambar referensi.');
   const field = references.length === 1 ? 'input_reference' : 'input_references';
   return references.flatMap(reference => ['-F', `${field}=@${reference.path}`]);
 }
@@ -172,7 +173,7 @@ export async function submitMinimaxH3Video(
   const work = await mkdtemp(join(tmpdir(), 'drado-h3-submit-'));
   try {
     const metadata = join(work, 'job.json');
-    await curlToFile(config, minimaxH3VideosUrl(config.url), metadata, ['-X', 'POST', ...forms, '--form-string', `prompt=${input.prompt}`, '--form-string', `extra_params=${JSON.stringify({ task: 'ref2va', preencode_mp4: true, video_codec_options: { preset: 'medium', crf: String(crf) } })}`, '--form-string', `size=${input.size}`, '--form-string', `seconds=${Math.max(4, input.seconds)}`, ...(input.seed === undefined ? [] : ['--form-string', `seed=${input.seed}`])], signal);
+    await curlToFile(config, minimaxH3VideosUrl(config.url), metadata, ['-X', 'POST', ...forms, '--form-string', `model=${MINIMAX_H3_MODEL}`, '--form-string', `prompt=${input.prompt}`, '--form-string', `extra_params=${JSON.stringify({ task: 'ref2va', preencode_mp4: true, video_codec_options: { preset: 'medium', crf: String(crf) } })}`, '--form-string', `size=${input.size}`, '--form-string', `seconds=${Math.max(4, input.seconds)}`, ...(input.seed === undefined ? [] : ['--form-string', `seed=${input.seed}`])], signal);
     const response = await readResponse(metadata);
     if (typeof response.id !== 'string' || !/^[A-Za-z0-9_-]{1,180}$/.test(response.id)) throw new Error('MiniMax H3 tidak mengembalikan ID job yang valid. Jangan ulangi POST sebelum memeriksa server.');
     notifyState(response, onUpdate);
@@ -310,7 +311,7 @@ export async function generateMinimaxH3Video(
   const work = await mkdtemp(join(tmpdir(), 'drado-h3-'));
   try {
     const metadata = join(work, 'job.json');
-    await curlToFile(config, videosUrl, metadata, ['-X', 'POST', ...forms, '--form-string', `prompt=${input.prompt}`, '--form-string', `extra_params=${JSON.stringify({ task: 'ref2va', preencode_mp4: true, video_codec_options: { preset: 'medium', crf: String(crf) } })}`, '--form-string', `size=${input.size}`, '--form-string', `seconds=${Math.max(4, input.seconds)}`, ...(input.seed === undefined ? [] : ['--form-string', `seed=${input.seed}`])], signal);
+    await curlToFile(config, videosUrl, metadata, ['-X', 'POST', ...forms, '--form-string', `model=${MINIMAX_H3_MODEL}`, '--form-string', `prompt=${input.prompt}`, '--form-string', `extra_params=${JSON.stringify({ task: 'ref2va', preencode_mp4: true, video_codec_options: { preset: 'medium', crf: String(crf) } })}`, '--form-string', `size=${input.size}`, '--form-string', `seconds=${Math.max(4, input.seconds)}`, ...(input.seed === undefined ? [] : ['--form-string', `seed=${input.seed}`])], signal);
     let response = await readResponse(metadata);
     if (typeof response.id !== 'string' || !/^[A-Za-z0-9_-]{1,180}$/.test(response.id)) throw new Error('MiniMax H3 tidak mengembalikan ID job yang valid. Jangan ulangi POST sebelum memeriksa server.');
     const videoId = response.id;

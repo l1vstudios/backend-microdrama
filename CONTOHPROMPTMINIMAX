@@ -1,0 +1,50 @@
+subject_definitions:
+<Picture 1> is the opening frame of [Shot 1].
+<Subject 1> is the man from <Picture 2>.
+<Subject 2> is the woman from <Picture 3>.
+
+summary:
+[keyframe completion + reference generation]
+A continuous realistic Indonesian drama scene
+beginning from <Picture 1>, preserving the
+identities of <Subject 1> and <Subject 2>.
+
+retention_analysis:
+<Picture 1> ([Shot 1] first frame):
+fully_preserved - composition, blocking,
+environment, wardrobe and lighting.
+
+<Subject 1> (appears in [Shot 1]):
+fully_preserved - facial identity and appearance.
+
+<Subject 2> (appears in [Shot 1]):
+fully_preserved - facial identity and appearance.
+
+detailed_description:
+Photorealistic Indonesian cinematic drama.
+
+[Shot 1] The shot begins from <Picture 1>.
+The camera remains stationary.
+
+<Subject 1> (S1) looks nervously at the woman,
+hesitates, then speaks,
+<d>[Indonesian] Aku bisa jelasin semuanya.</d>
+
+He closes his mouth and remains silent.
+
+<Subject 2> (S2) slowly shakes her head,
+takes a deep breath, and responds emotionally,
+<d>[Indonesian] Aku udah capek sama alasan kamu.</d>
+
+Preserve spatial and physical continuity.
+Both characters retain their original wardrobe.
+No duplicate characters or visible text.
+No subtitles or captions.
+
+overall_soundscape:
+Natural indoor ambience and subtle breathing.
+
+non_diegetic_music:
+N/A saya mau prompt minimax video nya format nya seperti ini dnegan mekanisme Saya menyarankan DRADO memprioritaskan keyframe completion + reference generation untuk pengujian microdrama.
+
+Dengan begitu, clear frame bertugas mengarahkan komposisi, sedangkan master karakter memperkuat identitas. Penggunaan fully_preserved merupakan instruksi kepada model, bukan jaminan penguncian piksel secara mutlak. dan syaa juga kamera itu ga statis jadi ada goyang tracking gitu biar keliatan real syuting 

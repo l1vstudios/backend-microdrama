@@ -38,16 +38,16 @@ test('a valid H3 dialogue without an action line gets a restrained pre-acting be
 test('first-frame H3 prompt follows the uploaded composition, pre-acting and one speaker without sheet IDs', () => {
   const source = 'SCENE: @CHAR_KAKEK_HARTO_01 confronts @CHAR_HENDRA_STAFF_01 outside @LOC_KANTOR_EXT_01.\nOTS_COVERAGE: Hendra shoulder in foreground, Harto face sharp, same eyeline.\nPRE_ACTING: Harto notices the bottle, inhales, jaw tightens.\nLINE_ID: L1 | SPEAKER_ID: CHAR_KAKEK_HARTO_01 | EXACT_LINE: "Jangan buang itu."';
   const prompt = compileMinimaxFirstFramePrompt(source, 6);
-  expect(prompt).toContain('<Picture 1>: faces, scene, wardrobe and composition.');
-  expect(prompt).toContain('Hold the medium or medium-close framing of <Picture 1>');
-  expect(prompt).toContain('identical face shape, eyes, cheeks, jawline, hair, clothing (color, fabric, cut, sleeves, neckline), accessories');
-  expect(prompt).toContain('camera position, distance, angle and OTS. No wardrobe changes or reframing.');
+  expect(prompt).toContain('<Picture 1> is the opening frame of [Shot 1].');
+  expect(prompt).toContain('Begin in the medium or medium-close composition of <Picture 1>');
+  expect(prompt).toContain('fully_preserved - opening composition, blocking, environment, wardrobe and lighting');
+  expect(prompt).toContain('Subtle handheld sway and short motivated tracking follow the actors');
   expect(prompt).not.toContain('Hendra shoulder in foreground');
   expect(prompt).toContain('Harto notices the bottle, inhales');
-  expect(prompt).toContain('Kakek Harto (S1) says exactly once <d>[Indonesian] Jangan buang itu.</d>; only Kakek Harto lip-syncs.');
+  expect(prompt).toContain('Kakek Harto (S1) looks at the listener and says exactly once <d>[Indonesian] Jangan buang itu.</d>');
   expect(prompt).toContain('Kakek Harto looks at Hendra Staff through the line');
-  expect(prompt).toContain('natural ambience');
-  expect(prompt.length).toBeLessThan(1250);
+  expect(prompt).toContain('Natural ambience');
+  expect(prompt.length).toBeLessThan(1800);
   expect(prompt).not.toMatch(/CHAR_|LOC_|PROP_|storyboard/i);
 });
 
@@ -55,29 +55,40 @@ test('H3 attaches only visible CAST characters and assigns face masters after th
   const source = 'CAST: CHAR_SARI_01, CHAR_HENDRA_01.\nSCENE: CHAR_SARI_01 faces CHAR_HENDRA_01; CHAR_BAGAS_01 is mentioned offscreen.\nSPEAKER_ID: CHAR_SARI_01 | EXACT_LINE: "Dengar dulu."';
   expect(minimaxVisibleCharacterIds(source)).toEqual(['CHAR_SARI_01', 'CHAR_HENDRA_01']);
   const prompt = compileMinimaxFirstFramePrompt(source, 4, minimaxVisibleCharacterIds(source));
-  expect(prompt).toContain('<Picture 1>: faces, scene, wardrobe and composition.');
-  expect(prompt).toContain('<Picture 2>: Sari identity guide.');
-  expect(prompt).toContain('<Picture 3>: Hendra identity guide.');
-  expect(prompt).toContain('Use <Picture 2> for Sari; <Picture 3> for Hendra to confirm identity only; if they differ, <Picture 1> wins.');
+  expect(prompt).toContain('<Picture 1> is the opening frame of [Shot 1].');
+  expect(prompt).toContain('<Subject 1> is Sari from <Picture 2>.');
+  expect(prompt).toContain('<Subject 2> is Hendra from <Picture 3>.');
+  expect(prompt).toContain('<Subject 1>: fully_preserved - facial identity and hair from <Picture 2>');
   expect(prompt).not.toContain('<Picture 4>');
+});
+
+test('H3 without a clean frame maps uploaded character masters from Picture 1', () => {
+  const source = 'CAST: CHAR_SARI_01, CHAR_HENDRA_01.\nSCENE: Sari turns to Hendra.\nSPEAKER_ID: CHAR_SARI_01 | EXACT_LINE: "Dengar dulu."';
+  const prompt = compileMinimaxFirstFramePrompt(source, 4, ['CHAR_SARI_01', 'CHAR_HENDRA_01'], false);
+  expect(prompt).toContain('<Subject 1> is Sari from <Picture 1>.');
+  expect(prompt).toContain('<Subject 2> is Hendra from <Picture 2>.');
+  expect(prompt).toContain('Compose an eye-level medium or medium-close shot');
+  expect(prompt).toContain('<d>[Indonesian] Dengar dulu.</d>');
+  expect(prompt).not.toMatch(/clean first frame|Match <Picture 1> in every frame|faces, scene, wardrobe and composition/i);
+  expect(() => compileMinimaxFirstFramePrompt('CAST: CHAR_SARI_01.\nSCENE: Sari faces Hendra.\nSPEAKER_ID: CHAR_HENDRA_01 | EXACT_LINE: "Dengar dulu."', 4, ['CHAR_SARI_01'], false)).toThrow('SPEAKER_ID');
 });
 
 test('selected H3 duration removes stale text-to-video timing from an older prompt', () => {
   const prompt = compileMinimaxFirstFramePrompt('TEXT-TO-VIDEO MODE, 10 seconds, vertical 9:16.\nSCENE: CHAR_KAKEK_HARTO_01 looks toward CHAR_HENDRA_STAFF_01.\nTIMELINE: 0-2s Harto inhales. 2-10s Hendra reacts.\nSPEAKER_ID: CHAR_KAKEK_HARTO_01 | EXACT_LINE: "Pergi."', 6);
-  expect(prompt).toContain('6s vertical live-action.');
+  expect(prompt).toContain('6s vertical photorealistic Indonesian drama.');
   expect(prompt).not.toMatch(/TEXT-TO-VIDEO MODE|10 seconds|2-10s/i);
   expect(prompt).toContain('Harto inhales');
 });
 
 test('H3 payload forces medium framing, natural articulation and a fixed cast', () => {
   const prompt = compileMinimaxFirstFramePrompt('SCENE: Wide shot of CHAR_KAKEK_HARTO_01 facing CHAR_HENDRA_STAFF_01.\nCAMERA: Pull back to an aerial wide view.\nPRE_ACTING: Harto exhales and raises his eyes.\nSPEAKER_ID: CHAR_KAKEK_HARTO_01 | EXACT_LINE: "Jangan pergi."', 4);
-  expect(prompt).toContain('Hold the medium or medium-close framing of <Picture 1>');
+  expect(prompt).toContain('Begin in the medium or medium-close composition of <Picture 1>');
   expect(prompt).not.toContain('Wide shot of');
   expect(prompt).not.toContain('Pull back to an aerial wide view');
   expect(prompt).toContain('Precise lip sync');
-  expect(prompt).toContain('cinematic light');
-  expect(prompt).toContain('No extras or duplicates');
-  expect(prompt).toContain('subtitles or text');
+  expect(prompt).toContain('cinematic practical lighting');
+  expect(prompt).toContain('no morphing or duplicate people or props');
+  expect(prompt).toContain('subtitles, captions or visible text');
 });
 
 test('H3 scene text cannot turn a normal spoken line into a shout', () => {
@@ -100,7 +111,7 @@ test('H3 removes rapid-blink directions and keeps Indonesian dialogue words inta
 
 test('a two-second edit places short Indonesian speech before the GPU trim point', () => {
   const prompt = compileMinimaxFirstFramePrompt('ACTION: CHAR_HARTO_01 turns to CHAR_HENDRA_01.\nSPEAKER_ID: CHAR_HARTO_01 | EXACT_LINE: "Jangan buang itu."', 2);
-  expect(prompt).toContain('4s vertical live-action.');
+  expect(prompt).toContain('4s vertical photorealistic Indonesian drama.');
   expect(prompt).toContain('Finish all speech and action by 2.0s');
   expect(prompt).toMatch(/Speech 0\.2-1\.3s/);
   expect(prompt).toContain('natural Jakarta pronunciation, clear vowels and consonants');
@@ -117,7 +128,7 @@ SCENE: CHAR_RENDI_01 faces CHAR_BAGAS_01.
 LINE_ID: S01_L01. SPEAKER: CHAR_RENDI_01. EXACT_LINE: "Pak Bagas, pasar properti lagi lumpuh total..."
 TIMELINE: 1-4s Rendi speaks LINE_ID S01_L01: "Pak Bagas, pasar properti lagi lumpuh total..."`;
   const prompt = compileMinimaxFirstFramePrompt(source, 6);
-  expect(prompt).toContain('Rendi (S1) says exactly once <d>[Indonesian] Pak Bagas, pasar properti lagi lumpuh total.</d>');
+  expect(prompt).toContain('Rendi (S1) looks at the listener and says exactly once <d>[Indonesian] Pak Bagas, pasar properti lagi lumpuh total.</d>');
   expect(prompt.match(/Pak Bagas, pasar properti lagi lumpuh total/g)).toHaveLength(1);
   expect(prompt).not.toContain('Rendi speaks Rendi');
   expect(prompt).not.toContain('SPEAKER_ID: CHAR_*');
@@ -130,9 +141,9 @@ TIMELINE: 0-2s Rendi speaks LINE_ID L1: "Pak, tunggu."
 LINE_ID: L2 | SPEAKER_ID: CHAR_BAGAS_01 | EXACT_LINE: "Ada apa?"
 LINE_ID: L3 | SPEAKER_ID: CHAR_RENDI_01 | EXACT_LINE: "Saya jelaskan."`;
   const prompt = compileMinimaxFirstFramePrompt(source, 10);
-  expect(prompt).toContain('Rendi (S1) says exactly once <d>[Indonesian] Pak, tunggu.</d>');
-  expect(prompt).toContain('Bagas (S2) says exactly once <d>[Indonesian] Ada apa?</d>');
-  expect(prompt).toContain('Rendi (S1) says exactly once <d>[Indonesian] Saya jelaskan.</d>');
+  expect(prompt).toContain('Rendi (S1) looks at the listener and says exactly once <d>[Indonesian] Pak, tunggu.</d>');
+  expect(prompt).toContain('Bagas (S2) looks at the listener and says exactly once <d>[Indonesian] Ada apa?</d>');
+  expect(prompt).toContain('Rendi (S1) looks at the listener and says exactly once <d>[Indonesian] Saya jelaskan.</d>');
   expect(prompt.match(/Pak, tunggu\./g)).toHaveLength(1);
 });
 import { stripMinimaxStartFrame } from './drado-storyboard';

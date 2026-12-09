@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { downloadMinimaxH3Video, generateMinimaxH3Video, streamMinimaxH3Video, waitMinimaxH3Video } from './drado-minimax-h3';
+import { MINIMAX_H3_MODEL, downloadMinimaxH3Video, generateMinimaxH3Video, streamMinimaxH3Video, waitMinimaxH3Video } from './drado-minimax-h3';
 
 const directories: string[] = [];
 afterEach(() => {
@@ -50,6 +50,7 @@ else:
   expect(generated.mimeType).toBe('video/mp4');
   expect(updates).toContain('video_gen_fixture');
   const fields = JSON.parse(readFileSync(postArgs, 'utf8')) as string[];
+  expect(fields).toContain(`model=${MINIMAX_H3_MODEL}`);
   expect(fields).toContain('seconds=10');
   expect(fields.filter(field => field.startsWith('input_reference=@'))).toHaveLength(1);
   expect(fields.some(field => field.startsWith('guide_files=') || field.startsWith('timeline_guides=') || field === 'quality=lossless')).toBe(false);

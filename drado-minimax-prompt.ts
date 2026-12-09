@@ -69,8 +69,8 @@ export function minimaxVisibleCharacterIds(prompt: string): string[] {
     .filter(id => !/^CHAR_(?:ID|NAMA|NAME|OWNER|STATE)$/.test(id));
 }
 
-/** Picture 1 is the clean scene; subsequent pictures are face-only character masters. */
-export function compileMinimaxFirstFramePrompt(raw: string, seconds: number, characterReferences: string[] = []): string {
+/** A clean scene is optional; without it Picture 1 starts with the first character master. */
+export function compileMinimaxFirstFramePrompt(raw: string, seconds: number, characterReferences: string[] = [], hasFirstFrame = true): string {
   const clean = withoutPlanningRules(raw).replace(/```[^\n]*|~~~[^\n]*/g, '').replace(/\r/g, '');
   const cast = minimaxShotMasterIds(clean).filter(id => id.startsWith('CHAR_'));
   const name = (id: string) => id.replace(/^CHAR_/, '').replace(/_\d+$/, '').replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase());
@@ -89,7 +89,7 @@ export function compileMinimaxFirstFramePrompt(raw: string, seconds: number, cha
     if (foundAddressee && cast.includes(foundAddressee)) addressee = foundAddressee;
     const spoken = exactLine.exec(line);
     if (spoken) {
-      if (!speaker || !cast.includes(speaker)) throw new Error('Setiap EXACT_LINE MiniMax perlu SPEAKER_ID CHAR_* yang muncul dalam shot.');
+      if (!speaker || !(characterReferences.length ? characterReferences : cast).includes(speaker)) throw new Error('Setiap EXACT_LINE MiniMax perlu SPEAKER_ID CHAR_* yang muncul dalam shot.');
       if (!dialogue.some(item => item.speaker === speaker && item.line === spoken[1])) dialogue.push({ speaker, addressee: addressee || (cast.length === 2 ? cast.find(id => id !== speaker) : undefined), line: spoken[1].trim() });
       speaker = ''; addressee = '';
       continue;
@@ -120,13 +120,14 @@ export function compileMinimaxFirstFramePrompt(raw: string, seconds: number, cha
   const wordCount = dialogue.reduce((total, item) => total + item.line.split(/\s+/).filter(Boolean).length, 0);
   if (wordCount > Math.max(3, Math.floor((seconds - 1) * 3))) throw new Error(`Dialog ${wordCount} kata terlalu panjang untuk ${seconds} detik dengan pre-acting dan reaksi. Pilih durasi lebih panjang atau ringkas dialog.`);
   const uniqueSpeakers = [...new Set(dialogue.map(item => item.speaker))];
+  const subject = (id: string) => characterReferences.includes(id) ? `<Subject ${characterReferences.indexOf(id) + 1}>` : name(id);
   let speechStart = seconds === 2 ? 0.2 : 0.4;
   const speech = dialogue.map(({ speaker: id, line }) => {
     const words = line.split(/\s+/).filter(Boolean).length;
     const speechEnd = Math.min(seconds - 0.2, speechStart + words / 2.8);
     const timing = `${speechStart.toFixed(1)}-${speechEnd.toFixed(1)}s`;
     speechStart = Math.min(seconds - 0.2, speechEnd + 0.2);
-    return `${name(id)} (S${uniqueSpeakers.indexOf(id) + 1}) says exactly once <d>[Indonesian] ${naturalMinimaxSpokenLine(line)}</d>; only ${name(id)} lip-syncs. Speech ${timing}.`;
+    return `${subject(id)} (S${uniqueSpeakers.indexOf(id) + 1}) looks at the listener and says exactly once <d>[Indonesian] ${naturalMinimaxSpokenLine(line)}</d>. Only ${subject(id)} lip-syncs; the others stay silent. Speech ${timing}.`;
   }).join(' ');
   const brief = (text: string, max: number) => {
     if (text.length <= max) return text.replace(/[.,;:\s]+$/, '');
@@ -139,13 +140,21 @@ export function compileMinimaxFirstFramePrompt(raw: string, seconds: number, cha
   const firstPreActing = preActing[0]?.replace(/^Opening frame (?:holds?|held)[^;]*;\s*/i, '');
   const closingAction = finalAction?.replace(/^Post-line reaction hold;\s*/i, '');
   const beat = [firstPreActing && brief(firstPreActing, 65), physicalAction && brief(physicalAction, 90), closingAction && finalAction !== physicalAction && !/\b(?:down|floor|desk|table)\b/i.test(closingAction) && brief(closingAction, 75)].filter(Boolean).join('. ');
-  const gaze = [...new Set(dialogue.filter(item => item.addressee).map(item => `${name(item.speaker)} looks at ${name(item.addressee!)} through the line; ${name(item.addressee!)} looks back, away from lens and desk.`))].join(' ');
+  const gaze = [...new Set(dialogue.filter(item => item.addressee).map(item => `${subject(item.speaker)} looks at ${subject(item.addressee!)} through the line; ${subject(item.addressee!)} looks back toward the speaker, away from the lens.`))].join(' ');
   const sourceSeconds = Math.max(4, seconds);
   const shortEdit = seconds === 2 ? ' Finish all speech and action by 2.0s; the edit takes only the first 2 seconds.' : '';
   const delivery = speech ? `Native Indonesian; natural Jakarta pronunciation, clear vowels and consonants. Read each word as written without changing vowels.${minimaxPronunciationCue(dialogue.map(item => item.line))} Normal pace, steady pitch. Precise lip sync; no foreign accent, yelling or stretched syllables.` : 'No dialogue.';
-  const faceDefinitions = characterReferences.map((id, index) => `<Picture ${index + 2}>: ${name(id)} identity guide.`).join('\n');
-  const faceLock = characterReferences.length ? ` Use ${characterReferences.map((id, index) => `<Picture ${index + 2}> for ${name(id)}`).join('; ')} to confirm identity only; if they differ, <Picture 1> wins. Ignore master poses, backgrounds and outfits.` : '';
-  return `subject_definitions:\n<Picture 1>: faces, scene, wardrobe and composition.${faceDefinitions ? `\n${faceDefinitions}` : ''}\nsummary:\n[reference generation] ${sourceSeconds}s vertical live-action.${shortEdit}\nretention_analysis:\nMatch <Picture 1> in every frame: identical face shape, eyes, cheeks, jawline, hair, clothing (color, fabric, cut, sleeves, neckline), accessories, camera position, distance, angle and OTS. No wardrobe changes or reframing.${faceLock}\ndetailed_description:\n[Shot 1] Hold the medium or medium-close framing of <Picture 1>; no cuts or zoom. ${beat}. ${gaze} ${speech} ${delivery} Steady eyes; no rapid flutter. Natural reaction and cinematic light. No extras or duplicates, distorted faces, subtitles or text.\noverall_soundscape:\n${speech ? 'Speech and natural ambience.' : 'Natural ambience only.'}\nnon_diegetic_music:\nNone`;
+  const offset = hasFirstFrame ? 2 : 1;
+  const faceDefinitions = characterReferences.map((id, index) => `${subject(id)} is ${name(id)} from <Picture ${index + offset}>.`).join('\n');
+  const definitions = [hasFirstFrame ? '<Picture 1> is the opening frame of [Shot 1].' : '', faceDefinitions].filter(Boolean).join('\n');
+  const retention = [
+    hasFirstFrame ? '<Picture 1> ([Shot 1] opening frame): fully_preserved - opening composition, blocking, environment, wardrobe and lighting. Camera movement begins from this composition.' : '',
+    ...characterReferences.map((id, index) => `${subject(id)}: fully_preserved - facial identity and hair from <Picture ${index + offset}>; ignore master-sheet panels, poses and backgrounds.`),
+    'Keep faces, wardrobe and object count consistent through the shot; no morphing or duplicate people or props.',
+  ].filter(Boolean).join('\n');
+  const framing = hasFirstFrame ? 'Begin in the medium or medium-close composition of <Picture 1>.' : 'Compose an eye-level medium or medium-close shot from the character references.';
+  const camera = 'Subtle handheld sway and short motivated tracking follow the actors; keep faces readable and eyelines consistent, with no wide shot, cuts or zoom.';
+  return `subject_definitions:\n${definitions}\n\nsummary:\n[${hasFirstFrame ? 'keyframe completion + reference generation' : 'reference generation'}] ${sourceSeconds}s vertical photorealistic Indonesian drama.${shortEdit}\n\nretention_analysis:\n${retention}\n\ndetailed_description:\n[Shot 1] ${framing} ${camera} ${beat}. ${gaze} ${speech} ${delivery} Steady eyes; no rapid flutter. Natural reactions and cinematic practical lighting. No distorted faces, subtitles, captions or visible text.\n\noverall_soundscape:\n${speech ? 'Natural ambience, subtle breathing and the specified dialogue only.' : 'Natural ambience only.'}\n\nnon_diegetic_music:\nN/A`;
 }
 
 /** Keep the H3 payload focused on a physical shot and unambiguous speech ownership. */

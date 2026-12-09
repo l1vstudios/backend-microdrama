@@ -94,7 +94,7 @@ export function repairMinimaxVideoBody(body: string): string {
     `ACTION_BEATS: ${actionBeats}`,
     ...timed,
     `REACTION: ${reaction}.`,
-    'CAMERA: Match the clean first frame; medium or medium close-up throughout.',
+    'CAMERA: Begin from the clean frame if available; subtle handheld sway and short tracking follow the actors in medium or medium close-up.',
     deliveryLock,
     'AUDIO: Only the exact dialogue and natural ambience; no subtitles, text or background music.',
   ].join('\n');
