@@ -50,7 +50,7 @@ test('lighting persists across reload/restart, reaches followups and retry, and 
   await current.request(`/sessions/${session.id}/messages`, { content: 'Buat prompt image dan video' });
   await current.wait(session.id);
   expect(prompts[0]).toContain('LIGHTING PRESET PROYEK — DRAMA');
-  expect(contexts[0]).toEqual({ lighting: 'drama' });
+  expect(contexts[0]).toMatchObject({ lighting: 'drama' });
   expect((await current.request(`/sessions/${session.id}`, { lighting: 'unknown' }, 'PATCH')).status).toBe(400);
   expect((await current.request(`/sessions/${session.id}`, { lighting: 'horror' }, 'PATCH')).session.lighting).toBe('horror');
   fail = true;
@@ -61,10 +61,12 @@ test('lighting persists across reload/restart, reaches followups and retry, and 
   expect(retried.messages).toHaveLength(4);
   expect(prompts[2]).toContain('LIGHTING PRESET PROYEK — HORROR');
   expect(prompts[2]).not.toContain('LIGHTING PRESET PROYEK — DRAMA');
-  expect(contexts[2]).toEqual({ lighting: 'horror' });
+  expect(contexts[2]).toMatchObject({ lighting: 'horror' });
   current.service.close();
   const reopened = await app(undefined, current.directory);
   expect((await reopened.request(`/sessions/${session.id}`)).session.lighting).toBe('horror');
+  expect((await reopened.request('/skills?lighting=horror')).genreSkills[0]).toMatchObject({ name: 'hitchcock-suspense', available: true, active: true });
+  expect((await reopened.request('/skills?lighting=drama')).genreSkills[0]).toMatchObject({ name: 'hitchcock-suspense', active: false });
   const legacy = (await reopened.request('/sessions', {})).session;
   expect(legacy.lighting).toBe('auto');
   expect(lightingInstructions(undefined)).toBe('');
@@ -106,7 +108,7 @@ test('Hermes loads the selected supporting skills and reports actual preloads', 
     const output = await runner('Prompt', new AbortController().signal, directory, { lighting });
     expect(typeof output).toBe('object');
     if (typeof output !== 'string') {
-      expect(output.skills).toEqual(expected);
+      expect(output.skills).toEqual(lighting === 'horror' ? [...expected, 'drado/hitchcock-suspense'] : expected);
       expect(output.content).toBe(expected.join(','));
     }
     if (lighting !== 'drama') expect(expected).not.toContain('natural_window_light');
@@ -172,7 +174,7 @@ test('Gemini receives the same selected rules and records loaded lighting source
   } });
   cleanups.push(() => server.stop(true));
   const runner = geminiScriptRunner({ apiKey: 'fixture', baseUrl: server.url.toString(), model: 'fixture', skillPath, timeoutMs: 2000 });
-  for (const lighting of ['outdoor', 'fantasy', 'anime'] as const) {
+  for (const lighting of ['outdoor', 'horror', 'fantasy', 'anime'] as const) {
     const prompt = lightingInstructions(lighting);
     const output = await runner(prompt, new AbortController().signal, directory, { lighting });
     expect(payload.contents[0].parts[0].text).toBe(prompt);
@@ -180,12 +182,13 @@ test('Gemini receives the same selected rules and records loaded lighting source
     expect(typeof output).toBe('object');
     if (typeof output !== 'string') {
       const expected = (await listHermesSkills(skillPath, undefined, lighting)).filter(skill => skill.status === 'active').map(skill => skill.name);
-      expect(output.skills).toEqual(expected);
+      expect(output.skills).toEqual(lighting === 'horror' ? [expected[0], 'drado/hitchcock-suspense', ...expected.slice(1)] : expected);
+      if (lighting === 'horror') expect(payload.systemInstruction.parts[0].text).toContain('HORROR SOURCE: skills/hitchcock-suspense/SKILL.md');
       if (expected.includes('cinematic-lighting-techniques')) expect(payload.systemInstruction.parts[0].text).toContain('Physical Integration Lighting Contract');
       expect(output.skills).not.toContain('natural_window_light');
-      if (lighting !== 'outdoor') {
+      if (lighting === 'fantasy' || lighting === 'anime') {
         expect(output.skills).not.toContain('cinematic-lighting-techniques');
-        expect(payload.systemInstruction.parts[0].text.endsWith(visualStyleInstructions(lighting))).toBe(true);
+        expect(payload.systemInstruction.parts[0].text).toContain(visualStyleInstructions(lighting));
       }
     }
   }

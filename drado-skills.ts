@@ -57,6 +57,10 @@ export async function describeDrado(skillPath: string) {
   ];
   const capabilities: DradoCapability[] = definitions.filter(definition => definition.match.test(content))
     .map(({ match, ...definition }) => ({ ...definition, source: 'core' as const }));
+  capabilities.push({ id: 'visual-purpose', title: 'Tujuan visual per shot', description: 'Prinsip Super Director: visual bible proyek, tujuan dramatik, alasan kamera dan cahaya, hero frame, serta handoff yang ditulis di setiap prompt Omni Flash.', source: 'core' });
+  capabilities.push({ id: 'dialogue-direction', title: 'Dialog & subteks', description: 'Prinsip Super Director untuk tujuan tiap kalimat, keinginan tokoh, subteks, ragam tutur, respons pendengar, dan ritme suara.', source: 'core' });
+  capabilities.push({ id: 'shot-transitions', title: 'Sambungan antar-shot', description: 'Pasangan frame akhir dan awal, titik potong pada aksi atau tatapan, serta suara dan posisi pemain yang berlanjut antar-angle.', source: 'core' });
+  capabilities.push({ id: 'storyboard-image-continuity', title: 'Continuity gambar storyboard', description: 'Panel 5 shot sebelumnya menjadi acuan Panel 1 berikutnya; gambar sebelumnya dapat dilampirkan otomatis pada Gemini/Hermes bila tersedia.', source: 'core' });
   const referenceName = 'references/storyboard-t2v-workflow.md';
   let storyboardAvailable = false;
   try { storyboardAvailable = content.includes(referenceName) && await Bun.file(join(dirname(skillPath), referenceName)).exists(); } catch { /* Optional reference. */ }

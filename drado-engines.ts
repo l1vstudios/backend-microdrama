@@ -3,19 +3,135 @@ import type { Runner } from './drado';
 import { lightingSkillDefinitions } from './drado-skills';
 import { visualStyleInstructions } from './drado-lighting';
 import { loadStoryboardReference } from './drado-storyboard';
+import { loadSuperDirectorSource } from './drado-super-director-source';
+import { transitionDirectorInstructions } from './drado-transition-director';
+import { storyboardImageRules } from './drado-storyboard-image-rules';
+import { fitImageToAspect } from './drado-image-fit';
 
-export type Engine = 'hermes' | 'gemini';
-export type Engines = { script: Engine; image: Engine };
-export const defaultEngines: Engines = { script: 'hermes', image: 'gemini' };
-export const validEngines = (value: unknown): value is Engines => Boolean(value && typeof value === 'object' && ['hermes', 'gemini'].includes((value as Engines).script) && ['hermes', 'gemini'].includes((value as Engines).image));
+export type Engine = 'hermes' | 'gemini' | 'omniroute' | 'hanoman' | 'minimax_h3';
+export type Engines = { script: Engine; image: Engine; video?: Engine };
+export const defaultEngines: Engines = { script: 'hermes', image: 'gemini', video: 'gemini' };
+export const validEngines = (value: unknown): value is Engines => Boolean(
+  value &&
+  typeof value === 'object' &&
+  ['hermes', 'gemini', 'omniroute'].includes((value as Engines).script) &&
+  ['hermes', 'gemini', 'omniroute', 'hanoman'].includes((value as Engines).image) &&
+  ((value as Engines).video === undefined || ['gemini', 'hanoman', 'minimax_h3'].includes((value as Engines).video!))
+);
 
-export function geminiScriptRunner(config: { apiKey: string; baseUrl: string; model: string; skillPath: string; timeoutMs: number; caveman?: { enabled: boolean; skillPath: string } }): Runner {
+export function resolveOmnirouteChatUrl(baseUrl: string) {
+  const clean = baseUrl.replace(/\/+$/, '');
+  if (clean.endsWith('/chat/completions')) return clean;
+  if (clean.endsWith('/v1')) return `${clean}/chat/completions`;
+  return `${clean}/v1/chat/completions`;
+}
+
+export function resolveOmnirouteImagesUrl(baseUrl: string) {
+  const clean = baseUrl.replace(/\/+$/, '');
+  if (clean.endsWith('/images/generations')) return clean;
+  if (clean.endsWith('/api/v1')) return `${clean}/images/generations`;
+  if (clean.endsWith('/v1')) return `${clean}/images/generations`;
+  if (clean.endsWith('/api')) return `${clean}/v1/images/generations`;
+  return `${clean}/v1/images/generations`;
+}
+
+export function resolveSizeFromAspect(aspectRatio: string, imageSize?: string, customSize?: string): string {
+  if (customSize && /^\d+x\d+$/.test(customSize)) return customSize;
+  const is2k = imageSize === '2K';
+  switch (aspectRatio) {
+    case '1:1':
+      return is2k ? '2048x2048' : '1024x1024';
+    case '9:16':
+      return is2k ? '1152x2048' : '1024x1792';
+    case '16:9':
+      return is2k ? '2048x1152' : '1792x1024';
+    case '4:3':
+      return is2k ? '1536x1152' : '1024x768';
+    case '3:4':
+      return is2k ? '1152x1536' : '768x1024';
+    default:
+      return '1024x1024';
+  }
+}
+
+export type OmnirouteImageConfig = {
+  apiKey: string | (() => string);
+  baseUrl: string | (() => string);
+  model: string | (() => string);
+};
+
+export async function generateOmnirouteImage(
+  config: OmnirouteImageConfig,
+  input: { prompt: string; aspectRatio: string; size?: string; references?: string[]; imageSize?: '1K' | '2K' },
+  signal: AbortSignal
+) {
+  const baseUrl = typeof config.baseUrl === 'function' ? config.baseUrl() : config.baseUrl;
+  const apiKey = typeof config.apiKey === 'function' ? config.apiKey() : config.apiKey;
+  const model = typeof config.model === 'function' ? config.model() : config.model;
+  const endpoint = resolveOmnirouteImagesUrl(baseUrl);
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+  const size = resolveSizeFromAspect(input.aspectRatio, input.imageSize, input.size);
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers,
+    signal,
+    body: JSON.stringify({
+      model: model || 'antigravity/gemini-3.1-flash-image',
+      prompt: input.prompt,
+      n: 1,
+      size,
+      aspect_ratio: input.aspectRatio,
+    }),
+  });
+  const data: any = await response.json().catch(() => null);
+  if (!response.ok) {
+    const rawError = data?.error?.message || '';
+    if (response.status === 429) {
+      throw new Error(`Omniroute image dibatasi kuota/rate limit (HTTP 429: ${rawError || 'upstream rate limit'}). Coba tunggu beberapa saat atau gunakan engine Gemini via API untuk image.`);
+    }
+    throw new Error(rawError || `Omniroute image gagal (HTTP ${response.status}).`);
+  }
+  const item = data?.data?.[0];
+  if (!item) throw new Error('Omniroute tidak mengembalikan data gambar.');
+  let base64 = item.b64_json;
+  let mimeType = 'image/jpeg';
+  if (!base64 && typeof item.url === 'string' && item.url.startsWith('data:')) {
+    const split = item.url.match(/^data:([^;]+);base64,(.+)$/);
+    if (split) {
+      mimeType = split[1];
+      base64 = split[2];
+    }
+  }
+  if (!base64) throw new Error('Format gambar Omniroute tidak dikenali.');
+  return await fitImageToAspect(base64, mimeType, input.aspectRatio, input.size);
+}
+
+export type OmnirouteScriptConfig = {
+  apiKey: string | (() => string);
+  baseUrl: string | (() => string);
+  model: string | (() => string);
+  skillPath: string;
+  superDirectorRoot?: string;
+  timeoutMs: number;
+  caveman?: { enabled: boolean; skillPath: string };
+};
+
+export function omnirouteScriptRunner(config: OmnirouteScriptConfig): Runner {
   return async (prompt, signal, _cwd, context) => {
-    if (!config.apiKey) throw new Error('Gemini API key belum tersedia di backend.');
+    const baseUrl = typeof config.baseUrl === 'function' ? config.baseUrl() : config.baseUrl;
+    const apiKey = typeof config.apiKey === 'function' ? config.apiKey() : config.apiKey;
+    const model = typeof config.model === 'function' ? config.model() : config.model;
+    if (!baseUrl) throw new Error('Omniroute endpoint belum tersedia di backend.');
     const skill = Bun.file(config.skillPath);
     if (!await skill.exists()) throw new Error('Skill drado-agent belum ditemukan.');
     const sources = [await skill.text()];
     const skills = ['drado-agent'];
+    const superDirector = await loadSuperDirectorSource(config.superDirectorRoot, context);
+    if (superDirector.text) { sources.push(superDirector.text); skills.push(...superDirector.names); }
+    const cinematicReference = Bun.file(join(dirname(config.skillPath), 'references/universal-cinematic-directing.md'));
+    if (!await cinematicReference.exists()) throw new Error('Referensi universal cinematic Drado belum ditemukan.');
+    sources.push(`REFERENSI WAJIB UNIVERSAL CINEMATIC DIRECTING:\n${await cinematicReference.text()}`);
     const reference = Bun.file(join(dirname(config.skillPath), 'references/storyboard-t2v-workflow.md'));
     if (context?.workflow === 'storyboard') { sources.push(await loadStoryboardReference(config.skillPath)); skills.push('drado-agent/storyboard-t2v'); }
     else if (await reference.exists()) sources.push(`REFERENSI INTERNAL STORYBOARD/T2V:\n${await reference.text()}`);
@@ -28,6 +144,62 @@ export function geminiScriptRunner(config: { apiKey: string; baseUrl: string; mo
     }
     const style = visualStyleInstructions(context?.lighting);
     if (style) sources.push(style);
+    sources.push(transitionDirectorInstructions);
+    if (context?.workflow === 'storyboard') sources.push(storyboardImageRules);
+    const endpoint = resolveOmnirouteChatUrl(baseUrl);
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
+    const response = await fetch(endpoint, {
+      method: 'POST', headers,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(config.timeoutMs)]),
+      body: JSON.stringify({
+        model: model || 'antigravity/gemini-3-flash',
+        messages: [
+          { role: 'system', content: `Ikuti instruksi produksi berikut. Buat teks/prompt saja, tanpa mengklaim menjalankan tool Hermes atau membuat media.\n\n${sources.join('\n\n')}` },
+          { role: 'user', content: prompt },
+        ],
+      }),
+    });
+    const data: any = await response.json().catch(() => null);
+    if (!response.ok) {
+      const detail = typeof data?.error?.message === 'string' ? data.error.message : typeof data?.message === 'string' ? data.message : '';
+      const code = typeof data?.error?.code === 'string' ? data.error.code : '';
+      console.error('[drado:omniroute] HTTP', response.status, code);
+      throw new Error(`Omniroute script gagal (HTTP ${response.status}, model ${model || 'antigravity/gemini-3-flash'})${code ? ` [${code}]` : ''}${detail ? `: ${detail.slice(0, 500)}` : '. Periksa endpoint, token, atau model.'}`);
+    }
+    const candidate = data?.choices?.[0];
+    if (candidate?.finish_reason && !['stop', 'length', 'stop_sequence'].includes(candidate.finish_reason.toLowerCase())) throw new Error(`Omniroute menghentikan jawaban: ${candidate.finish_reason}.`);
+    if (candidate?.finish_reason?.toLowerCase() === 'length') throw new Error('Output Omniroute terpotong oleh batas token. Coba minta produksi dalam bagian lebih kecil.');
+    const rawContent = candidate?.message?.content;
+    const content = typeof rawContent === 'string' ? rawContent.trim() : Array.isArray(rawContent) ? rawContent.map((part: any) => part?.text || '').join('\n').trim() : '';
+    if (!content) throw new Error('Omniroute tidak mengembalikan teks. Periksa prompt dan batasan model.');
+    return { content, skills };
+  };
+}
+
+export function geminiScriptRunner(config: { apiKey: string; baseUrl: string; model: string; skillPath: string; superDirectorRoot?: string; timeoutMs: number; caveman?: { enabled: boolean; skillPath: string } }): Runner {
+  return async (prompt, signal, _cwd, context) => {
+    if (!config.apiKey) throw new Error('Gemini API key belum tersedia di backend.');
+    const skill = Bun.file(config.skillPath);
+    if (!await skill.exists()) throw new Error('Skill drado-agent belum ditemukan.');
+    const sources = [await skill.text()];
+    const skills = ['drado-agent'];
+    const superDirector = await loadSuperDirectorSource(config.superDirectorRoot, context);
+    if (superDirector.text) { sources.push(superDirector.text); skills.push(...superDirector.names); }
+    const reference = Bun.file(join(dirname(config.skillPath), 'references/storyboard-t2v-workflow.md'));
+    if (context?.workflow === 'storyboard') { sources.push(await loadStoryboardReference(config.skillPath)); skills.push('drado-agent/storyboard-t2v'); }
+    else if (await reference.exists()) sources.push(`REFERENSI INTERNAL STORYBOARD/T2V:\n${await reference.text()}`);
+    if (config.caveman?.enabled && await Bun.file(config.caveman.skillPath).exists()) {
+      sources.push(await Bun.file(config.caveman.skillPath).text()); skills.push('caveman');
+    }
+    for (const supporting of lightingSkillDefinitions(context?.lighting)) {
+      const file = Bun.file(supporting.path);
+      if (await file.exists()) { sources.push(await file.text()); skills.push(supporting.name); }
+    }
+    const style = visualStyleInstructions(context?.lighting);
+    if (style) sources.push(style);
+    sources.push(transitionDirectorInstructions);
+    if (context?.workflow === 'storyboard') sources.push(storyboardImageRules);
     const response = await fetch(`${config.baseUrl.replace(/\/+$/, '')}/models/${encodeURIComponent(config.model)}:generateContent`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.apiKey },
       signal: AbortSignal.any([signal, AbortSignal.timeout(config.timeoutMs)]),

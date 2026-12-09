@@ -1,0 +1,64 @@
+Captured from mocked Gemini /interactions requests in drado-organic-media.test.ts.
+No real video was generated. Both modes use the same approved test shot.
+
+LEGACY: 943 words, 6877 characters
+ORGANIC: 237 words, 1707 characters
+
+===== LEGACY FINAL OUTGOING TEXT =====
+OMNI_MASTER_REFERENCE_LOCK_V1:
+OUTPUT_ASPECT_RATIO: 9:16 vertical portrait video, full-frame from first to last frame. No landscape framing, letterbox, split screen, storyboard cards, labels or captions.
+MASTER_AUTHORITY: Use the approved @CHAR_*, @LOC_* and @PROP_* masters represented by the attached shot keyframe or storyboard as immutable identity and world references. A typed @ID alone is not an attachment. Preserve facial geometry, skin undertone, hair/hijab, body proportions, left/right details, outfit layers and materials, location geometry, light direction and every prop's design and owner.
+TEMPORAL_IDENTITY: Keep one continuous version of each person and object through motion, turns, occlusion and cuts. Do not morph, beautify, recast, duplicate, mirror, swap wardrobe, change set layout or introduce extras. Animate only the actions explicitly planned for this shot; inherit the prior approved physical end-state when supplied.
+REFERENCE_PRIORITY: Approved masters > attached shot keyframe/storyboard > continuity state > camera/style variation. If the attached image already disagrees with a master, reject it as a continuity anchor and regenerate the image before video. Text instructions cannot repair an incorrect visual anchor.
+
+OMNI_SPEAKER_TURN_LOCK_V1:
+AUDIO_EVENT_SOURCE: Speak each unique LINE_ID exactly once from the Omni dialogue ledger. Text repeated in storyboard cards, captions or timeline is metadata for that same event, never another voice event; do not read labels or dialogue notes aloud.
+EXCLUSIVE_SPEECH_WINDOWS: Every spoken event needs LINE_ID, exact start-end time, SPEAKER_ID (CHAR asset), matching VOICE_ID, ADDRESSEE_ID and EXACT_LINE. Windows never overlap, including handoffs and interruptions. All other times are SPEAKER: NONE; no ad-lib, echo, second take, repeated phrase, whisper, background dialogue or extra offscreen voice.
+ONE_VOICE_ONE_MOUTH: Only the named SPEAKER_ID produces audio and lip-sync during its window. All other actors, including the addressee, foreground OTS shoulder and third parties, are vocally silent with closed/breathing mouths and reaction only. Show the speaker's mouth clearly when onscreen; if intentionally offscreen, mark OFFSCREEN_SPEAKER and keep every visible mouth silent.
+SPEAKER_HANDOFF: End the first voice and mouth movement before the next begins. Cut or shift focus only after the final phoneme or in the silent gap. Keep the same LINE_ID-to-SPEAKER_ID-to-VOICE_ID mapping as the storyboard; never give a line to the listener or swap voices across cuts.
+
+CANONICAL GENERATED MASTER SPECIFICATIONS (use only for their named IDs; compare the attached image before accepting it):
+CHAR_MAYA_01: CHAR_MAYA_01 wears a red silk blouse.
+LOC_KAFE_01: LOC_KAFE_01 has a fixed table against the north wall.
+PROP_SURAT_01: PROP_SURAT_01 is one folded paper letter.
+
+The attached image is the start frame for this image-to-video shot.
+
+Output frame: 9:16. Preserve all dialogue and production details.
+
+OMNI_VIDEO_FRAME_AUDIO_CONTINUITY_LOCK_V1:
+CLEAN_VIDEO_FRAME: Render one full-frame scene at the requested aspect ratio. The first frame is the story world, never the storyboard sheet. Treat storyboard panels only as successive visual references; never display the board, cards, panel grid, panel numbers, labels, borders, split screen, duplicated characters, or production UI. No subtitles, captions, text overlays, speech bubbles, titles, credits, logos, or watermarks. Physical writing inside the story may appear only when explicitly required by the shot.
+AUDIO_ONLY_SCENE: Use only the specified character dialogue and quiet natural location ambience. No background music, score, soundtrack, musical stings, jingles, added SFX track, whooshes, transition sounds, or narration of storyboard labels. A physical sound may occur only when caused by a visible action in the scene.
+WORLD_POSITION_HANDOFF: Inherit each named character's actual world mark from the previous shot END_STATE, including the final shot of the previous episode. Preserve the floorplan, actor-to-furniture distances, standing or seated contact, foot placement, facing and eyeline, anatomical hands, prop ownership, doors, lighting, and action phase at the cut. Camera angle changes screen projection only, never world positions. No teleporting, sudden side swaps, or unexplained prop transfers. Any move must follow a visible path and take plausible time. A deliberate time or location jump requires an explicit transition and new start marks.
+STORYBOARD_PANEL_HANDOFF: For a continuous storyboard shot, match the prior shot's Panel 5 physical end state to this shot's Panel 1 start state, including across episode boundaries. Render only the current scene, never either storyboard sheet.
+
+OMNI_EMOTIONAL_CAUSALITY_LOCK_V1:
+PERFORMANCE_CHAIN: For every spoken line, an emotional trigger changes the speaker internally before a subtle facial change; the face changes before the first word. Internal emotion precedes facial expression. Facial expression precedes dialogue. Emotional intention precedes physical gesture. Physical stimulus precedes physical reaction. Show a brief, visible preacting beat before each speech window, with timing that fits the shot and its exact dialogue.
+CONTINUOUS_ACTING: Characters act naturally before, during and after dialogue. Preserve the emotional and physical state through the end of the line and into the next beat or shot; do not reset the face or jump instantly to another emotion. Let changes develop through motivated hesitation, eye focus, breathing, posture and restrained, imperfect micro-expressions.
+SILENT_CHARACTERS: Every non-speaker remains emotionally active through subtle listening, eye movement, breathing and posture while staying vocally silent and never lip-syncing another character's line. Their reaction follows what they actually see or hear.
+MOTIVATED_MOVEMENT: No unmotivated gesture, generic repeated preacting, or instant reaction. Emotion drives dialogue and movement; dialogue alone does not create emotion. Keep the existing EXACT_LINE, speaker ownership, speech windows, duration and physical continuity intact. If time is tight, use one specific preacting cue and one clear aftermath rather than rushing speech or adding filler.
+
+DURATION: 4s
+CAMERA_POSITION: fixed viewpoint eye-level view from south of table.
+START_STATE: CHAR_MAYA_01 stands east of table; PROP_SURAT_01 lies on the tabletop.
+@CHAR_MAYA_01 lowers her eyes.
+0-1s: She draws a trembling breath.
+1-2s: Maya reaches for @PROP_SURAT_01 with her right hand.
+PROP_OWNER: CHAR_MAYA_01 right hand holds PROP_SURAT_01.
+LINE_ID: L1 | 2-4s | SPEAKER_ID: CHAR_MAYA_01 | EXACT_LINE: "Aku pulang."
+END_STATE: CHAR_MAYA_01 stands east of table, holding PROP_SURAT_01 in her right hand.
+
+FINAL FRAME CONTENT: Finished scene only. All camera and crew equipment remain outside the picture.
+
+===== ORGANIC FINAL OUTGOING TEXT =====
+DURATION & FORMAT: 4s, 9:16, live-action photorealistic cinema.
+
+MASTER REFERENCES: @CHAR_MAYA_01; @PROP_SURAT_01, @LOC_KAFE_01. Match the attached shot image to these approved masters.
+
+SCENE & CAMERA: CAMERA_POSITION: fixed viewpoint eye-level view from south of table. The attached image is the opening frame. Use natural optical depth and motion blur.
+
+CONTINUOUS PERFORMANCE: @CHAR_MAYA_01 lowers her eyes and she draws a trembling breath. Maya reaches for @PROP_SURAT_01 with her right hand. Before each line, let its trigger register internally, then change the speaker’s gaze, breath or face before the first word. Listeners react after hearing it; carry emotional residue into the next beat.
+
+ESSENTIAL CONTINUITY: Preserve each @CHAR_MAYA_01 approved master image identity, face, skin, body, hair and exact wardrobe: type, color, material, pattern, sleeves, layers, footwear and accessories. Only scripted changes apply. START_STATE: CHAR_MAYA_01 stands east of table; PROP_SURAT_01 lies on the tabletop. PROP_OWNER: CHAR_MAYA_01 right hand holds PROP_SURAT_01. END_STATE: CHAR_MAYA_01 stands east of table, holding PROP_SURAT_01 in her right hand. Preserve approved location and prop masters, actor marks, camera axis, hands, prop owner and previous end-state. Only the scripted target transforms. Use only approved objects; no duplication or teleporting.
+
+AUDIO & OUTPUT: LINE_ID: L1 | 2-4s | SPEAKER_ID: CHAR_MAYA_01 | EXACT_LINE: "Aku pulang." Each line once by its assigned speaker; no ad-lib or listener lip-sync. Natural ambience and scripted physical sounds only; no music unless scripted. Clean full frame: no subtitles, titles, watermark, storyboard panels, labels, timecode or overlays.

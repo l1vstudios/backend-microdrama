@@ -1,12 +1,13 @@
 import { Hono } from "hono";
 import { createDradoRouter, hermesRunner } from "./drado";
-import { geminiScriptRunner, resolveHermesPython } from "./drado-engines";
+import { geminiScriptRunner, omnirouteScriptRunner, resolveHermesPython } from "./drado-engines";
+import { createDradoSettings } from "./drado-settings";
 
 import { cors } from "hono/cors";
 
 import { mkdir, writeFile } from "node:fs/promises";
 
-import { dirname, extname, join, normalize } from "node:path";
+import { dirname, extname, join, normalize, resolve } from "node:path";
 
 import { closeDb, sql } from "./db";
 
@@ -184,38 +185,91 @@ const dradoCaveman = {
   skillPath: envString("DRADO_CAVEMAN_SKILL_PATH", `${Bun.env.HOME}/.hermes/skills/productivity/caveman/SKILL.md`),
 };
 const dradoSkillPath = envString("DRADO_SKILL_PATH", `${Bun.env.HOME}/.hermes/skills/drado-agent/SKILL.md`);
+const dradoSuperDirectorRoot = envString("DRADO_SUPER_DIRECTOR_ROOT", join(import.meta.dir, "..", "morai", "skills", "super-director"));
+const superDirectorReady = () => Bun.file(join(dradoSuperDirectorRoot, "skills", "cinema-director", "SKILL.md")).exists();
 const dradoGeminiModel = envString("DRADO_GEMINI_SCRIPT_MODEL", textModel);
 const dradoHermesRoot = envString("DRADO_HERMES_ROOT", dirname(dirname(dirname(Bun.which(hermesBin) || hermesBin))));
 const dradoHermesPython = envString("DRADO_HERMES_PYTHON") || await resolveHermesPython(hermesBin, dradoHermesRoot);
+const omnirouteBaseUrl = envString("OMNIROUTE_BASE_URL", "http://192.168.1.4:20128");
+const omnirouteApiKey = envString("OMNIROUTE_API_KEY", "sk-233541abde09c798-712ccf-fcb1c5c9");
+const omnirouteModel = envString("OMNIROUTE_MODEL", "antigravity/gemini-3-flash");
+const omnirouteImageModel = envString("OMNIROUTE_IMAGE_MODEL", "antigravity/gemini-3.1-flash-image");
+const dradoStorageDir = envString("DRADO_STORAGE_DIR", join(import.meta.dir, "storage", "drado"));
+const dradoSettings = createDradoSettings(dradoStorageDir, {
+  baseUrl: omnirouteBaseUrl,
+  apiKey: omnirouteApiKey,
+  model: omnirouteModel,
+  imageModel: omnirouteImageModel,
+});
+const getOmnirouteUrl = () => dradoSettings.getOmnirouteConfig().baseUrl;
+const getOmnirouteKey = () => dradoSettings.getOmnirouteConfig().apiKey;
+const getOmnirouteModel = () => dradoSettings.getOmnirouteConfig().model;
+const getOmnirouteImageModel = () => dradoSettings.getOmnirouteConfig().imageModel;
 const drado = createDradoRouter({
   caveman: dradoCaveman,
   skillPath: dradoSkillPath,
+  superDirectorRoot: dradoSuperDirectorRoot,
+  settings: dradoSettings,
   hermesModel: envString("DRADO_MODEL", "openai/gpt-5.5"),
   gemini: {
     model: dradoGeminiModel,
-    ready: async () => Boolean(googleApiKey) && await Bun.file(dradoSkillPath).exists(),
-    run: geminiScriptRunner({ apiKey: googleApiKey, baseUrl: googleBaseUrl, model: dradoGeminiModel, skillPath: dradoSkillPath, caveman: dradoCaveman, timeoutMs: envNumber("DRADO_TIMEOUT_MS", 600_000) }),
+    ready: async () => Boolean(googleApiKey) && await Bun.file(dradoSkillPath).exists() && await superDirectorReady(),
+    run: geminiScriptRunner({ apiKey: googleApiKey, baseUrl: googleBaseUrl, model: dradoGeminiModel, skillPath: dradoSkillPath, superDirectorRoot: dradoSuperDirectorRoot, caveman: dradoCaveman, timeoutMs: envNumber("DRADO_TIMEOUT_MS", 600_000) }),
+  },
+  omniroute: {
+    model: getOmnirouteModel,
+    ready: async () => Boolean(getOmnirouteUrl()) && await Bun.file(dradoSkillPath).exists() && await superDirectorReady(),
+    run: omnirouteScriptRunner({ apiKey: getOmnirouteKey, baseUrl: getOmnirouteUrl, model: getOmnirouteModel, skillPath: dradoSkillPath, superDirectorRoot: dradoSuperDirectorRoot, caveman: dradoCaveman, timeoutMs: envNumber("DRADO_TIMEOUT_MS", 600_000) }),
   },
   media: {
     apiKey: googleApiKey,
     baseUrl: googleBaseUrl,
     imageModel: envString("DRADO_IMAGE_MODEL", "gemini-3-pro-image"),
     videoModel: envString("DRADO_VIDEO_MODEL", "gemini-omni-1.1-flash"),
+    videoPromptMode: /^organic$/i.test(envString("DRADO_VIDEO_PROMPT_MODE", "ORGANIC")) ? "ORGANIC" : "LEGACY",
     hermesImage: {
       root: dradoHermesRoot,
       python: dradoHermesPython,
       model: envString("DRADO_HERMES_IMAGE_MODEL", "gpt-image-2-medium"),
     },
+    omniroute: {
+      apiKey: getOmnirouteKey,
+      baseUrl: getOmnirouteUrl,
+      model: getOmnirouteImageModel,
+    },
+    hanoman: {
+      url: envString("HANOMAN_URL", "http://127.0.0.1:8000"),
+      dir: envString("HANOMAN_PATH", "/Users/brainsoft/kerjaan/python/gflowautomation"),
+      python: envString("HANOMAN_PYTHON", "python3"),
+    },
+    minimaxH3: {
+      url: envString("MINIMAX_H3_URL", "https://175.155.64.160:19461/v1/videos"),
+      username: envString("MINIMAX_H3_USERNAME", "drado"),
+      password: envString("MINIMAX_H3_PASSWORD"),
+      caCert: resolve(import.meta.dir, envString("MINIMAX_H3_CA_CERT", "public/h3-server.crt")),
+    },
+    minimaxDrive: {
+      apiKeyPath: resolve(import.meta.dir, envString("MINIMAX_H3_VAST_API_KEY_FILE", ".secrets/vast_api_key")),
+      instanceId: envString("MINIMAX_H3_VAST_INSTANCE_ID", "64008794"),
+      connectionName: envString("MINIMAX_H3_VAST_CONNECTION_NAME", "ttt"),
+      folderPath: envString("MINIMAX_H3_DRIVE_FOLDER_PATH", "/MiniMax-H3-Test"),
+      folderUrl: envString("MINIMAX_H3_DRIVE_FOLDER_URL", "https://drive.google.com/drive/folders/1qV_baf0wgelgdfvAUxD5-kFayfUSs1HD"),
+      sshHost: envString("MINIMAX_H3_SSH_HOST", "175.155.64.160"),
+      sshPort: envNumber("MINIMAX_H3_SSH_PORT", 19166),
+      sshKeyPath: resolve(import.meta.dir, envString("MINIMAX_H3_SSH_KEY", ".secrets/id_ed25519")),
+      sshKnownHostsPath: resolve(import.meta.dir, envString("MINIMAX_H3_SSH_KNOWN_HOSTS", ".secrets/known_hosts")),
+    },
   },
   allowedOrigins: envString("DRADO_ALLOWED_ORIGINS").split(",").map(origin => origin.trim()).filter(Boolean),
-  directory: envString("DRADO_STORAGE_DIR", join(import.meta.dir, "storage", "drado")),
+  directory: dradoStorageDir,
   run: hermesRunner(hermesBin, envNumber("DRADO_TIMEOUT_MS", 600_000), {
     model: envString("DRADO_MODEL", "openai/gpt-5.5"),
     provider: envString("DRADO_PROVIDER", "nous"),
     caveman: dradoCaveman,
     skillPath: dradoSkillPath,
+    superDirectorRoot: dradoSuperDirectorRoot,
   }),
-  ready: async () => Boolean(Bun.which(hermesBin)) && await Bun.file(dradoSkillPath).exists(),
+  ready: async () => Boolean(Bun.which(hermesBin)) && await Bun.file(dradoSkillPath).exists() && await superDirectorReady(),
 });
 app.route("/api/drado", drado.router);
 
@@ -3622,7 +3676,10 @@ const server = Bun.serve({
   port,
   hostname: envString("HOST", "127.0.0.1"),
 
-  fetch: app.fetch,
+  fetch(request, bunServer) {
+    if (/^\/api\/drado\/sessions\/[^/]+\/media\/[^/]+\/server-content$/.test(new URL(request.url).pathname)) bunServer.timeout(request, 0);
+    return app.fetch(request);
+  },
 
 });
 
