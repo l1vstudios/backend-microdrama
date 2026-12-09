@@ -33,8 +33,13 @@ async function curlToFile(config: MinimaxH3Config, url: string, output: string, 
   const [status, error, exitCode] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
   if (signal?.aborted) throw new Error('Pemantauan MiniMax H3 dihentikan.');
   if (exitCode !== 0 || !/^2\d\d$/.test(status.trim())) {
-    const body = /^4\d\d$|^5\d\d$/.test(status.trim()) ? await Bun.file(output).slice(0, 600).text().catch(() => '') : '';
-    throw new Error(`MiniMax H3 gagal (HTTP ${status.trim() || 'unknown'}): ${(body || error).trim().slice(0, 600)}`);
+    const body = /^4\d\d$|^5\d\d$/.test(status.trim()) ? await Bun.file(output).text().catch(() => '') : '';
+    let reason = '';
+    try {
+      const failure = JSON.parse(body) as { error?: string | { message?: string }; detail?: string };
+      reason = typeof failure.error === 'string' ? failure.error : failure.error?.message || failure.detail || '';
+    } catch { /* Some proxies return plain text. */ }
+    throw new Error(`MiniMax H3 gagal (HTTP ${status.trim() || 'unknown'}): ${(reason || body || error).trim().slice(0, 600)}`);
   }
 }
 
@@ -148,7 +153,13 @@ export async function waitMinimaxH3Video(
   }
 }
 
-/** Submit exactly one clean first frame, without downloading the resulting MP4. */
+function referenceForms(references: H3Reference[]): string[] {
+  if (references.length < 1 || references.length > 9) throw new Error('MiniMax H3 memerlukan clean first frame dan maksimal 8 master karakter.');
+  const field = references.length === 1 ? 'input_reference' : 'input_references';
+  return references.flatMap(reference => ['-F', `${field}=@${reference.path}`]);
+}
+
+/** Submit ordered Ref2VA images without downloading the resulting MP4. */
 export async function submitMinimaxH3Video(
   config: MinimaxH3Config | undefined,
   input: { prompt: string; references: H3Reference[]; size: string; seconds: number; seed?: number; h3Crf?: 18 | 20 | 23 },
@@ -156,12 +167,12 @@ export async function submitMinimaxH3Video(
   onUpdate?: (state: H3JobState) => void,
 ): Promise<string> {
   if (!config || !await minimaxH3Available(config)) throw new Error('MiniMax H3 belum dikonfigurasi. Isi URL, user, password, dan path sertifikat CA.');
-  if (input.references.length !== 1) throw new Error('MiniMax H3 memerlukan tepat satu clean first frame.');
+  const forms = referenceForms(input.references);
   const crf = [18, 20, 23].includes(input.h3Crf ?? 18) ? input.h3Crf ?? 18 : 18;
   const work = await mkdtemp(join(tmpdir(), 'drado-h3-submit-'));
   try {
     const metadata = join(work, 'job.json');
-    await curlToFile(config, minimaxH3VideosUrl(config.url), metadata, ['-X', 'POST', '-F', `input_reference=@${input.references[0].path}`, '--form-string', `prompt=${input.prompt}`, '--form-string', `extra_params=${JSON.stringify({ task: 'ref2va', preencode_mp4: true, video_codec_options: { preset: 'medium', crf: String(crf) } })}`, '--form-string', `size=${input.size}`, '--form-string', `seconds=${Math.max(4, input.seconds)}`, ...(input.seed === undefined ? [] : ['--form-string', `seed=${input.seed}`])], signal);
+    await curlToFile(config, minimaxH3VideosUrl(config.url), metadata, ['-X', 'POST', ...forms, '--form-string', `prompt=${input.prompt}`, '--form-string', `extra_params=${JSON.stringify({ task: 'ref2va', preencode_mp4: true, video_codec_options: { preset: 'medium', crf: String(crf) } })}`, '--form-string', `size=${input.size}`, '--form-string', `seconds=${Math.max(4, input.seconds)}`, ...(input.seed === undefined ? [] : ['--form-string', `seed=${input.seed}`])], signal);
     const response = await readResponse(metadata);
     if (typeof response.id !== 'string' || !/^[A-Za-z0-9_-]{1,180}$/.test(response.id)) throw new Error('MiniMax H3 tidak mengembalikan ID job yang valid. Jangan ulangi POST sebelum memeriksa server.');
     notifyState(response, onUpdate);
@@ -293,14 +304,13 @@ export async function generateMinimaxH3Video(
   onUpdate?: (state: H3JobState) => void,
 ): Promise<{ data: string; mimeType: string }> {
   if (!config || !await minimaxH3Available(config)) throw new Error('MiniMax H3 belum dikonfigurasi. Isi URL, user, password, dan path sertifikat CA.');
-  if (input.references.length !== 1) throw new Error('MiniMax H3 memerlukan tepat satu clean first frame.');
+  const forms = referenceForms(input.references);
   const crf = [18, 20, 23].includes(input.h3Crf ?? 18) ? input.h3Crf ?? 18 : 18;
   const videosUrl = minimaxH3VideosUrl(config.url);
   const work = await mkdtemp(join(tmpdir(), 'drado-h3-'));
   try {
     const metadata = join(work, 'job.json');
-    const frame = input.references[0];
-    await curlToFile(config, videosUrl, metadata, ['-X', 'POST', '-F', `input_reference=@${frame.path}`, '--form-string', `prompt=${input.prompt}`, '--form-string', `extra_params=${JSON.stringify({ task: 'ref2va', preencode_mp4: true, video_codec_options: { preset: 'medium', crf: String(crf) } })}`, '--form-string', `size=${input.size}`, '--form-string', `seconds=${Math.max(4, input.seconds)}`, ...(input.seed === undefined ? [] : ['--form-string', `seed=${input.seed}`])], signal);
+    await curlToFile(config, videosUrl, metadata, ['-X', 'POST', ...forms, '--form-string', `prompt=${input.prompt}`, '--form-string', `extra_params=${JSON.stringify({ task: 'ref2va', preencode_mp4: true, video_codec_options: { preset: 'medium', crf: String(crf) } })}`, '--form-string', `size=${input.size}`, '--form-string', `seconds=${Math.max(4, input.seconds)}`, ...(input.seed === undefined ? [] : ['--form-string', `seed=${input.seed}`])], signal);
     let response = await readResponse(metadata);
     if (typeof response.id !== 'string' || !/^[A-Za-z0-9_-]{1,180}$/.test(response.id)) throw new Error('MiniMax H3 tidak mengembalikan ID job yang valid. Jangan ulangi POST sebelum memeriksa server.');
     const videoId = response.id;

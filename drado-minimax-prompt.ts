@@ -60,8 +60,17 @@ export function minimaxShotMasterIds(prompt: string): string[] {
   return [...new Set(clean.match(masterId) || [])].filter(id => !/^(?:CHAR|LOC|PROP)_(?:ID|NAMA|NAME|OWNER|STATE)$/.test(id));
 }
 
-/** The clean first frame is the only visual input to H3. Master IDs remain script labels. */
-export function compileMinimaxFirstFramePrompt(raw: string, seconds: number): string {
+/** A shot's CAST is authoritative; unrelated masters mentioned elsewhere are not sent. */
+export function minimaxVisibleCharacterIds(prompt: string): string[] {
+  const clean = withoutPlanningRules(prompt);
+  const cast = /^\s*CAST\s*:\s*([^\n]+)/im.exec(clean)?.[1];
+  const source = cast && /\bCHAR_[A-Z0-9_]+\b/.test(cast) ? cast : clean;
+  return [...new Set((source.match(/\bCHAR_[A-Z0-9_]+\b/g) || []))]
+    .filter(id => !/^CHAR_(?:ID|NAMA|NAME|OWNER|STATE)$/.test(id));
+}
+
+/** Picture 1 is the clean scene; subsequent pictures are face-only character masters. */
+export function compileMinimaxFirstFramePrompt(raw: string, seconds: number, characterReferences: string[] = []): string {
   const clean = withoutPlanningRules(raw).replace(/```[^\n]*|~~~[^\n]*/g, '').replace(/\r/g, '');
   const cast = minimaxShotMasterIds(clean).filter(id => id.startsWith('CHAR_'));
   const name = (id: string) => id.replace(/^CHAR_/, '').replace(/_\d+$/, '').replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase());
@@ -134,7 +143,9 @@ export function compileMinimaxFirstFramePrompt(raw: string, seconds: number): st
   const sourceSeconds = Math.max(4, seconds);
   const shortEdit = seconds === 2 ? ' Finish all speech and action by 2.0s; the edit takes only the first 2 seconds.' : '';
   const delivery = speech ? `Native Indonesian; natural Jakarta pronunciation, clear vowels and consonants. Read each word as written without changing vowels.${minimaxPronunciationCue(dialogue.map(item => item.line))} Normal pace, steady pitch. Precise lip sync; no foreign accent, yelling or stretched syllables.` : 'No dialogue.';
-  return `subject_definitions:\n<Picture 1>: sole visual reference.\nsummary:\n[reference generation] ${sourceSeconds}s vertical live-action.${shortEdit}\nretention_analysis:\nMatch <Picture 1> in every frame: identical faces, hair, clothing (color, fabric, cut, sleeves, neckline), accessories, camera position, distance, angle and OTS. No wardrobe changes or reframing.\ndetailed_description:\n[Shot 1] Hold the medium or medium-close framing of <Picture 1>; no cuts or zoom. ${beat}. ${gaze} ${speech} ${delivery} Steady eyes; no rapid flutter. Natural reaction and cinematic light. No extras or duplicates, distorted faces, subtitles or text.\noverall_soundscape:\n${speech ? 'Speech and natural ambience.' : 'Natural ambience only.'}\nnon_diegetic_music:\nNone`;
+  const faceDefinitions = characterReferences.map((id, index) => `<Picture ${index + 2}>: ${name(id)} identity guide.`).join('\n');
+  const faceLock = characterReferences.length ? ` Use ${characterReferences.map((id, index) => `<Picture ${index + 2}> for ${name(id)}`).join('; ')} to confirm identity only; if they differ, <Picture 1> wins. Ignore master poses, backgrounds and outfits.` : '';
+  return `subject_definitions:\n<Picture 1>: faces, scene, wardrobe and composition.${faceDefinitions ? `\n${faceDefinitions}` : ''}\nsummary:\n[reference generation] ${sourceSeconds}s vertical live-action.${shortEdit}\nretention_analysis:\nMatch <Picture 1> in every frame: identical face shape, eyes, cheeks, jawline, hair, clothing (color, fabric, cut, sleeves, neckline), accessories, camera position, distance, angle and OTS. No wardrobe changes or reframing.${faceLock}\ndetailed_description:\n[Shot 1] Hold the medium or medium-close framing of <Picture 1>; no cuts or zoom. ${beat}. ${gaze} ${speech} ${delivery} Steady eyes; no rapid flutter. Natural reaction and cinematic light. No extras or duplicates, distorted faces, subtitles or text.\noverall_soundscape:\n${speech ? 'Speech and natural ambience.' : 'Natural ambience only.'}\nnon_diegetic_music:\nNone`;
 }
 
 /** Keep the H3 payload focused on a physical shot and unambiguous speech ownership. */

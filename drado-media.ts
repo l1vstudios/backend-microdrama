@@ -10,6 +10,7 @@ import type { Engine, Engines, HermesImageConfig, OmnirouteImageConfig } from '.
 import { confirmHanomanGeneration, generateHanomanImage, generateHanomanVideo, isHanomanAvailable } from './drado-hanoman';
 import type { HanomanConfig } from './drado-hanoman';
 import { minimaxH3Available, streamMinimaxH3Video, submitMinimaxH3Video, waitMinimaxH3Video } from './drado-minimax-h3';
+import { withMinimaxH3References } from './drado-minimax-reference';
 import { parseH3SamplingLog, readH3SamplingLog } from './drado-minimax-sampling';
 import { fetchH3EndFrame, prepareH3OnGpu, startH3DriveCopy, vastCopyStatus, waitH3DriveCopy } from './drado-minimax-drive';
 import type { MinimaxH3Config } from './drado-minimax-h3';
@@ -24,7 +25,7 @@ import { characterMasterFiveViewGate, storyboardCharacterMasterGate } from './dr
 import { plannedMinimaxShotSeconds, plannedShotSeconds, validateTimedDialogue } from './drado-shot-duration';
 import { nanoMasterReferenceGate, omniMasterReferenceGate } from './drado-master-reference';
 import { masterSections } from './drado-history';
-import { compileMinimaxFirstFramePrompt, minimaxShotMasterIds } from './drado-minimax-prompt';
+import { compileMinimaxFirstFramePrompt, minimaxShotMasterIds, minimaxVisibleCharacterIds } from './drado-minimax-prompt';
 import { compileOrganicVideoPrompt, videoPromptMode } from './drado-organic-video';
 import type { VideoPromptMode } from './drado-organic-video';
 type SessionSource = { title?: string; lighting?: string; workflow?: string; engines?: Engines; messages: { id: string; role: string; content?: string }[] };
@@ -320,11 +321,17 @@ export function createMediaRouter(options: { directory: string; getSession: (id:
         if (!job.providerReference) {
           const keyframe = anchorId && read(anchorId);
           if (!keyframe?.filename || keyframe.status !== 'completed') throw new Error('Clean first frame belum tersedia. Buat atau upload frame awal shot ini.');
-          job.providerReference = await submitMinimaxH3Video(config?.minimaxH3, {
-            prompt: compileMinimaxFirstFramePrompt(renderPromptWithoutCameraGear(job.prompt, false), job.seconds || 10),
-            references: [{ id: 'CLEAN_FIRST_FRAME', path: join(directory, keyframe.filename) }],
+          const characters = minimaxVisibleCharacterIds(job.prompt);
+          const jobs = list(job.sessionId);
+          const masters = characters.map(id => jobs.find(candidate => candidate.assetId === id && candidate.kind === 'image' && candidate.status === 'completed' && candidate.filename && (/(?:^|:)(?:master|0)$/i.test(candidate.targetId) || candidate.targetId === id)));
+          const missing = characters.filter((_, index) => !masters[index]);
+          if (missing.length) throw new Error(`Master karakter MiniMax belum tersedia: ${missing.join(', ')}.`);
+          const sources = [{ id: 'CLEAN_FIRST_FRAME', path: join(directory, keyframe.filename) }, ...masters.map((master, index) => ({ id: characters[index], path: join(directory, master!.filename!) }))];
+          job.providerReference = await withMinimaxH3References(sources, async prepared => submitMinimaxH3Video(config?.minimaxH3, {
+            prompt: compileMinimaxFirstFramePrompt(renderPromptWithoutCameraGear(job.prompt, false), job.seconds || 10, prepared.slice(1).map(reference => reference.id)),
+            references: prepared,
             size: job.resolution === '1080p' ? '1088x1920' : '768x1344', seconds: job.seconds || 10, seed: job.seed, h3Crf: job.h3Crf,
-          }, signal, onUpdate);
+          }, signal, onUpdate), { faceOnly: true });
           save(job);
         }
         await waitMinimaxH3Video(config?.minimaxH3, job.providerReference, signal, onUpdate);
@@ -559,8 +566,9 @@ export function createMediaRouter(options: { directory: string; getSession: (id:
     const missing = required.filter((_, index) => !references[index]);
     if (missing.length && !manualFlowMasters) return c.json({ ok: false, error: `Generate master asset berikut terlebih dahulu: ${missing.join(', ')}.` }, 400);
     const videoIds = body.kind === 'video' ? engine === 'minimax_h3' ? minimaxShotMasterIds(prompt) : assetIds(`${storyboardAnchor?.prompt || ''}\n${anchor?.prompt || ''}\n${prompt}`) : [];
-    const missingVideoMasters = engine === 'minimax_h3' ? [] : videoIds.filter(assetId => !existing.some(job => job.assetId === assetId && job.kind === 'image' && job.status === 'completed' && (/(?:^|:)(?:master|0)$/i.test(job.targetId) || job.targetId === assetId)));
+    const missingVideoMasters = (engine === 'minimax_h3' ? minimaxVisibleCharacterIds(prompt) : videoIds).filter(assetId => !existing.some(job => job.assetId === assetId && job.kind === 'image' && job.status === 'completed' && job.filename && (/(?:^|:)(?:master|0)$/i.test(job.targetId) || job.targetId === assetId)));
     if (missingVideoMasters.length && !manualFlowMasters) return c.json({ ok: false, error: `Master reference video belum tersedia: ${missingVideoMasters.join(', ')}. ${engine === 'minimax_h3' ? 'Buat atau upload gambar master tersebut terlebih dahulu.' : 'Generate master dan gambar shot terlebih dahulu.'}` }, 400);
+    if (engine === 'minimax_h3' && minimaxVisibleCharacterIds(prompt).length > 8) return c.json({ ok: false, error: 'MiniMax H3 menerima maksimal 8 master karakter bersama clean first frame.' }, 400);
     if (body.kind === 'video' && engine === 'minimax_h3') {
       try { compileMinimaxFirstFramePrompt(renderPromptWithoutCameraGear(prompt, false), plannedSeconds ?? 10); }
       catch (error) { return c.json({ ok: false, error: error instanceof Error ? error.message : 'Prompt MiniMax tidak valid.' }, 400); }

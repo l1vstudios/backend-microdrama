@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { downloadMinimaxH3Video, generateMinimaxH3Video, streamMinimaxH3Video } from './drado-minimax-h3';
+import { downloadMinimaxH3Video, generateMinimaxH3Video, streamMinimaxH3Video, waitMinimaxH3Video } from './drado-minimax-h3';
 
 const directories: string[] = [];
 afterEach(() => {
@@ -91,6 +91,25 @@ sys.stdout.write('200')
 `);
   chmodSync(curl, 0o755);
   await expect(streamMinimaxH3Video({ url: 'https://fixture.invalid/v1/videos', username: 'fixture', password: 'fixture', caCert: cert, curlBinary: curl }, 'video_gen_fixture')).rejects.toThrow('upstream file temporarily unavailable');
+});
+
+test('failed job displays the server reason even when its stored prompt is long', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'drado-h3-status-error-'));
+  directories.push(directory);
+  const cert = join(directory, 'ca.crt');
+  const curl = join(directory, 'curl');
+  writeFileSync(cert, 'fixture');
+  writeFileSync(curl, `#!/usr/bin/env python3
+import json, sys
+args = sys.argv[1:]
+with open(args[args.index('-o') + 1], 'w') as target:
+    json.dump({'id': 'video_gen_fixture', 'status': 'failed', 'prompt': 'x' * 3000, 'error': {'message': 'reference image aspect ratio must be in [0.4, 2.5]'}}, target)
+sys.stdout.write('400')
+sys.exit(22)
+`);
+  chmodSync(curl, 0o755);
+  await expect(waitMinimaxH3Video({ url: 'https://fixture.invalid/v1/videos', username: 'fixture', password: 'fixture', caCert: cert, curlBinary: curl }, 'video_gen_fixture'))
+    .rejects.toThrow('reference image aspect ratio must be in [0.4, 2.5]');
 });
 
 test('completed MP4 is assembled from parallel HTTP byte ranges', async () => {

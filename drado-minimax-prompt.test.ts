@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { compileMinimaxFirstFramePrompt, compileMinimaxVideoPrompt, minimaxShotMasterIds, normalizeMinimaxVocalAction } from './drado-minimax-prompt';
+import { compileMinimaxFirstFramePrompt, compileMinimaxVideoPrompt, minimaxShotMasterIds, minimaxVisibleCharacterIds, normalizeMinimaxVocalAction } from './drado-minimax-prompt';
 
 test('MiniMax action cleanup keeps prohibitions while removing positive rapid-blink cues', () => {
   expect(normalizeMinimaxVocalAction('No rapid blinking. Avoid shouting. Rendi eyes blinking rapidly.')).toBe('No rapid blinking. Avoid shouting. Rendi eyes remain steady.');
@@ -38,9 +38,9 @@ test('a valid H3 dialogue without an action line gets a restrained pre-acting be
 test('first-frame H3 prompt follows the uploaded composition, pre-acting and one speaker without sheet IDs', () => {
   const source = 'SCENE: @CHAR_KAKEK_HARTO_01 confronts @CHAR_HENDRA_STAFF_01 outside @LOC_KANTOR_EXT_01.\nOTS_COVERAGE: Hendra shoulder in foreground, Harto face sharp, same eyeline.\nPRE_ACTING: Harto notices the bottle, inhales, jaw tightens.\nLINE_ID: L1 | SPEAKER_ID: CHAR_KAKEK_HARTO_01 | EXACT_LINE: "Jangan buang itu."';
   const prompt = compileMinimaxFirstFramePrompt(source, 6);
-  expect(prompt).toContain('<Picture 1>: sole visual reference.');
+  expect(prompt).toContain('<Picture 1>: faces, scene, wardrobe and composition.');
   expect(prompt).toContain('Hold the medium or medium-close framing of <Picture 1>');
-  expect(prompt).toContain('identical faces, hair, clothing (color, fabric, cut, sleeves, neckline), accessories');
+  expect(prompt).toContain('identical face shape, eyes, cheeks, jawline, hair, clothing (color, fabric, cut, sleeves, neckline), accessories');
   expect(prompt).toContain('camera position, distance, angle and OTS. No wardrobe changes or reframing.');
   expect(prompt).not.toContain('Hendra shoulder in foreground');
   expect(prompt).toContain('Harto notices the bottle, inhales');
@@ -49,6 +49,17 @@ test('first-frame H3 prompt follows the uploaded composition, pre-acting and one
   expect(prompt).toContain('natural ambience');
   expect(prompt.length).toBeLessThan(1250);
   expect(prompt).not.toMatch(/CHAR_|LOC_|PROP_|storyboard/i);
+});
+
+test('H3 attaches only visible CAST characters and assigns face masters after the clean frame', () => {
+  const source = 'CAST: CHAR_SARI_01, CHAR_HENDRA_01.\nSCENE: CHAR_SARI_01 faces CHAR_HENDRA_01; CHAR_BAGAS_01 is mentioned offscreen.\nSPEAKER_ID: CHAR_SARI_01 | EXACT_LINE: "Dengar dulu."';
+  expect(minimaxVisibleCharacterIds(source)).toEqual(['CHAR_SARI_01', 'CHAR_HENDRA_01']);
+  const prompt = compileMinimaxFirstFramePrompt(source, 4, minimaxVisibleCharacterIds(source));
+  expect(prompt).toContain('<Picture 1>: faces, scene, wardrobe and composition.');
+  expect(prompt).toContain('<Picture 2>: Sari identity guide.');
+  expect(prompt).toContain('<Picture 3>: Hendra identity guide.');
+  expect(prompt).toContain('Use <Picture 2> for Sari; <Picture 3> for Hendra to confirm identity only; if they differ, <Picture 1> wins.');
+  expect(prompt).not.toContain('<Picture 4>');
 });
 
 test('selected H3 duration removes stale text-to-video timing from an older prompt', () => {

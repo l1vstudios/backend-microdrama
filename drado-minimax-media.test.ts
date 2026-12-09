@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { Hono } from 'hono';
 import { createMediaRouter } from './drado-media';
 
-test('storyboard project sends only the clean first frame to H3', async () => {
+test('storyboard project sends the clean first frame and only visible character masters to H3', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'drado-h3-media-'));
   const calls = join(directory, 'calls.jsonl');
   const cert = join(directory, 'ca.crt');
@@ -70,13 +70,16 @@ process.stdout.write('200');
     expect(result?.url).toBeUndefined();
     const sent = readFileSync(calls, 'utf8').trim().split('\n').map(line => JSON.parse(line) as { path: string; forms: string[]; params: string[]; prompt: string });
     expect(sent[0].path).toBe('/v1/videos');
-    expect(sent[0].forms).toHaveLength(1);
-    expect(sent[0].forms.every(item => /shot_1_keyframe_upload_/.test(item))).toBe(true);
+    expect(sent[0].forms).toHaveLength(2);
+    expect(sent[0].forms[0]).toMatch(/^input_references=@.*shot_1_keyframe_upload_/);
+    expect(sent[0].forms[1]).toMatch(/^input_references=@.*CHAR_SALSA_01_upload_/);
+    expect(sent[0].forms.join(' ')).not.toMatch(/LOC_APARTMENT|PROP_GELAS|board\.png/);
     expect(sent[0].params).toContain('seed=42');
     expect(sent[0].params.some(item => item.includes('"crf":"18"'))).toBe(true);
     expect(sent[0].params).toContain('size=1088x1920');
     expect(sent[0].params).toContain('seconds=6');
-    expect(sent[0].prompt).toContain('<Picture 1>: sole visual reference.');
+    expect(sent[0].prompt).toContain('<Picture 1>: faces, scene, wardrobe and composition.');
+    expect(sent[0].prompt).toContain('<Picture 2>: Salsa identity guide.');
     expect(sent[0].prompt).toContain('No wardrobe changes or reframing.');
     expect(sent[0].prompt).toContain('[reference generation]');
     expect(sent[0].prompt).toContain('Salsa sets gelas on a table');
